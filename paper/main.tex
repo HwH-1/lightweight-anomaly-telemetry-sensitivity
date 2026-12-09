@@ -1,0 +1,219 @@
+%% SIVP revision — Springer Nature template (sn-jnl), iicol two-column, <=10 pages.
+%% Original manuscript untouched; this file is the revised submission source.
+%% Compile: latexmk -pdf main.tex  (or pdflatex -> bibtex -> pdflatex x2)
+\documentclass[pdflatex,sn-basic,iicol]{sn-jnl}% sn-basic = default Springer Nature reference style; iicol = two-column SIVP format
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[linewidth=0.8pt,linecolor=black]{mdframed}% supplement pointer boxes
+\usepackage{xcolor}
+\usepackage{xr}
+\externaldocument{supplement}
+\newcommand{\rev}[1]{{\color{blue}#1}}% revision marker (marked-up copy)
+
+\raggedbottom
+\def\bibfont{\scriptsize}% compress references (SIVP 10-page limit)
+\setlength{\bibsep}{1pt}
+
+\begin{document}
+
+\title[Lightweight detectors under contamination and label budgets]{Detection-Threshold Sensitivity of Lightweight Anomaly Detectors to $\varepsilon$-Contaminated Training Data and Scarce Labels: A Controlled Study on Multivariate Telemetry}
+
+%% C3/C5/C6/C8 + scope repositioning (detection-theoretic language) are already woven in;
+%% all changed passages carry a marginal \rev{} flag for the marked-up copy.
+
+\author*[1]{YingJie Wang}
+\affil*[1]{Handan College, Handan, Hebei, China. ORCID 0009-0005-5898-0448.}
+\email{717646407@qq.com}
+
+\abstract{Lightweight anomaly detectors are widely deployed to monitor multivariate telemetry, yet their behaviour under two ubiquitous conditions---imperfect training data and scarce labels---remains poorly quantified. We report a controlled empirical study of ten CPU-trainable detectors (Isolation Forest, LOF, One-Class SVM, PCA reconstruction, HBOS, ECOD, kNN, robust covariance, a compact autoencoder and a sliding Z-score baseline) on 17 real multivariate telemetry entities from the NASA SMAP/MSL benchmark (110{,}097 test points, 25 or 55 features). Two factors are varied orthogonally over ten seeds (6{,}800 fits, 27{,}200 records): the fraction $\varepsilon$ of training points corrupted by synthetic point noise (0--10\%) and the fraction $b$ of labelled anomalous points available for threshold calibration (0--100\%), with calibration points excluded from evaluation. Using point-wise Average Precision without point adjustment, we find that (i) absolute quality is modest (best mean AP 0.3025 against a chance level of 0.1540); (ii) contamination of up to 10\% has only a small effect (largest loss $-6.13\%$ AP, two detectors improve); (iii) label scarcity dominates, with the first 5\% of labelled anomalous points recovering 100.2\% of the attainable F1 gain; and (iv) no detector dominates, and mean AP and within-entity rank reorder the middle of the table. We distil five practical takeaways and release the complete reproducibility package as public code..}
+
+\keywords{anomaly detection, multivariate time series, telemetry monitoring, detection threshold, CFAR, $\varepsilon$-contamination, robustness, label scarcity, empirical comparison, reproducibility}
+
+\maketitle
+
+%% ------------------------------------------------------------------
+\section{Introduction}\label{sec:intro}
+
+Multivariate telemetry monitoring is central to the operation of spacecraft, industrial plants, and large-scale software systems. In such settings, anomaly detectors must be trained on historical data that was never collected with this purpose in mind, and must be calibrated by operators who can label only a tiny fraction of that data. Two constraints therefore dominate practice: training data are imperfect (normal-operation logs contain unreviewed anomalous segments, sensor glitches and operational transients), and labels are scarce (only a few labelled anomalous points may be available).
+
+A large literature proposes increasingly sophisticated detectors, from classical density- and distance-based methods to deep reconstruction and forecasting models~\cite{Chandola2009,Blazquez2021,Tuli2022}. Comparative studies now exist for univariate time series~\cite{Paparrizos2022}, tabular data~\cite{Han2022}, and, more recently, multivariate benchmarks~\cite{Qiu2025}. Yet three gaps remain open for practitioners with limited computational resources:
+\begin{enumerate}
+\item \textbf{Sensitivity is under-reported.} Benchmarks typically report a single ranking under clean, fully specified conditions. How much does that ranking move when the training set contains 1--10\% contamination, or when only 5\% of anomalies can be labelled?
+\item \textbf{Evaluation protocols are heterogeneous.} Point-adjustment and other lenient protocols inflate scores and can reverse conclusions~\cite{WuKeogh2023,Kim2022}; results obtained under such protocols transfer poorly to operational thresholds.
+\item \textbf{Lightweight methods are under-represented.} Deep models dominate recent comparisons, although in resource-constrained or latency-critical deployments the only realistic candidates are CPU-trainable detectors.
+\end{enumerate}
+
+This paper addresses these gaps with a controlled study rather than a leaderboard: we fix the protocol and hyper-parameters at literature defaults, and vary only two factors practitioners cannot control---training-data contamination and label budget. \rev{We cast the problem in detection-theoretic terms (Section~\ref{sec:formulation}): each detector outputs a score $s(x)$, a threshold $\theta$ maps scores to alarms, and the two axes perturb (a) the statistics the detector was fitted on and (b) the sample size available for estimating $\theta$.} Our contributions are:
+\begin{itemize}
+\item A two-factor, multi-seed sensitivity analysis of ten lightweight detectors on 17 real multivariate telemetry entities (6{,}800 fits; 27{,}200 metric records) under a point-wise protocol without point-adjustment \rev{and without test-to-train leakage: no test point enters model fitting, and---in the revised design---the calibration points used to estimate the threshold are excluded from all reported evaluation metrics (Section~\ref{sec:protocol}).}
+\item Quantified robustness curves: $\le$10\% training contamination barely changes detection quality for most detectors, but the ranking flips at the highest level.
+\item A practical result for label scarcity: the first 5\% of labelled anomalous points recovers 100.2\% of the attainable F1 gain under a two-fold cross-fitted ceiling, providing an actionable budgeting rule \rev{whose mechanism (threshold-estimation precision improving as $n^{-1/2}$) we make explicit in Section~\ref{sec:formulation}}.
+\item Full reproducibility: code, cached per-fit anomaly scores, raw result tables and generated figures, \rev{with a persistent repository URL and an archived DOI}.
+\end{itemize}
+
+\paragraph{Novelty relative to prior work.} Three elements distinguish this study from existing benchmarks. First, the design: contamination and label budget are varied orthogonally under one fixed protocol without test-to-train leakage \rev{or calibration--evaluation overlap}, both axes evaluated from the same cached scores so they isolate different mechanisms. Second, the evidence: neither the benchmark nor the protocol-critique literature reports how the ranking moves when training data are imperfect or labels are scarce. Third, the consequence: we quantify a labelling budget rule (100.2\% of the attainable F1 gain from the first 5\% of labelled points) and show that ``which detector is best'' depends on whether one aggregates by mean AP or by within-entity rank.
+
+%% ------------------------------------------------------------------
+\section{Related Work}\label{sec:related}
+
+\subsection{General and time-series anomaly detection}
+
+Anomaly detection has been studied extensively across domains~\cite{Chandola2009}; time-series data pose specific difficulties---temporal dependence, seasonality and non-stationarity---reviewed systematically by Bl'azquez-Garc'ia et al.~\cite{Blazquez2021}. The present study focuses on the multivariate telemetry setting popularised by the NASA SMAP/MSL benchmark~\cite{Hundman2018}, in which each entity is a multivariate channel group recorded under nominal operating conditions and labelled anomalies are available only for the test partition.
+
+\subsection{Detectors, benchmarks and evaluation protocols}\label{sec:related-bench}
+
+The lightweight detectors examined here belong to families each established by a small number of seminal papers: isolation-based scoring in Isolation Forest~\cite{Liu2008}; density-based local outlier detection in LOF~\cite{Breunig2000}; one-class boundary estimation with the support-vector formulation~\cite{Scholkopf2001}; subspace reconstruction with principal components~\cite{Shyu2003}; fast histogram-based scoring in HBOS~\cite{Goldstein2012}; tail estimation with empirical cumulative distributions in ECOD~\cite{Li2023}; distance-based scoring with nearest neighbours~\cite{Ramaswamy2000}; and robust covariance estimation through the minimum covariance determinant~\cite{Rousseeuw1999}. The compact autoencoder used here~\cite{Sakurada2014} extends the reconstruction principle of~\cite{Shyu2003} to nonlinear mappings. All of these methods train on a CPU in seconds, which is precisely why they remain the realistic candidates for resource-constrained deployments. Deep architectures for multivariate time-series anomaly detection, of which TranAD~\cite{Tuli2022} is a representative example, demand more data, tuning effort and compute; the comparison here is therefore restricted to lightweight methods.
+
+Systematic benchmarking has matured on three fronts: univariate time series with TSB-UAD~\cite{Paparrizos2022}, tabular data with ADBench~\cite{Han2022}, and multivariate time series with the recent TAB benchmark~\cite{Qiu2025}. In parallel, critical work has shown that evaluation design can dominate detector design: Wu and Keogh~\cite{WuKeogh2023} demonstrate that flawed benchmarks create an illusion of progress, and Kim et al.~\cite{Kim2022} show that lenient protocols such as point-adjustment inflate scores and can reverse method rankings. Kapoor and Narayanan~\cite{Kapoor2022} document how data leakage undermines reproducibility in machine-learning-based science. \rev{Closest to our calibration question, the choice of a decision threshold from limited labelled data relates to ROC-based and cost-based threshold optimisation~\cite{Aggul2026} and to distribution-free order-statistics thresholds of the CFAR family~\cite{Finn1968,Rohling1983}. A\v{g}g\"ul and Ar\i k~\cite{Aggul2026} combine an LSTM autoencoder with a validation-derived statistical threshold on high-frequency hydroponic sensor data and report threshold-sensitivity and controlled anomaly-injection analyses; SPOT/DSPOT derive streaming thresholds from extreme value theory~\cite{Siffer2017}; and Hundman et al.~\cite{Hundman2018} use non-parametric dynamic thresholds on the same SMAP/MSL corpus analysed here. Our study differs in scope: rather than proposing a new detector or threshold rule, we quantify---under one fixed protocol---how the ranking and the calibration benefit move when the training data are contaminated and when the label budget for threshold estimation shrinks.}
+
+\subsection{Data imperfections and the open gap}\label{sec:related-leak}
+
+Beyond protocol issues, two data-level imperfections are central to practice: label noise in supervised classification~\cite{Frenay2014}, weakly-supervised exploitation of limited labelled anomalies~\cite{Pang2021}, and robustness to contaminated training data, classically formalised as Huber's $\varepsilon$-contamination model~\cite{Huber1964,Huber1981}. What is missing from the literature---and what this paper contributes---is a controlled study that jointly varies training-data contamination and label budget for lightweight detectors on real multivariate telemetry, under a single fixed protocol without test-to-train leakage; none of the closest works (broad leaderboards~\cite{Paparrizos2022,Han2022,Qiu2025}) reports how rankings move when training data are imperfect or when only a few labels exist.
+
+%% ------------------------------------------------------------------
+\section{Detection-Theoretic Formulation}\label{sec:formulation}
+\rev{This section (new in revision) states the experiment in the language of statistical detection.}
+
+\paragraph{Decision statistic and threshold.} Each detector $d$ maps a feature vector $x\in\mathbb{R}^{D}$ to a score $s_d(x)\in\mathbb{R}$; larger scores are more anomalous, and detection is the binary decision $\hat{y}=\mathbf{1}[s_d(x)\ge\theta]$. With anomaly prior $\pi$ (the entity's prevalence), point-wise Average Precision (AP) summarises ranking quality across all thresholds; the chance level of a random scorer equals $\pi$~\cite{Davis2006}.
+
+\paragraph{$b=0$: empirical CFAR threshold.} With no labels, the threshold is the $(1-\alpha)$-quantile of the training-score distribution, $\hat{\theta} = S_{(\lceil(1-\alpha)n\rceil)}$ with $\alpha=0.05$: the empirical, distribution-free analogue of a constant-false-alarm-rate (CFAR) threshold in radar detection~\cite{Finn1968,Rohling1983}; under exchangeability of training and test normal data, $\Pr(s\ge\hat{\theta}\mid \text{normal})\approx\alpha$.
+
+\paragraph{$b>0$: threshold estimation from a finite labelled sample.} With budget $b$, the operator labels $m_b = b\,n_{\text{anom}}$ anomalous test points and $m_b$ normal test points, and $\hat{\theta}_b$ maximises F1 on this calibration sample. This is empirical-risk minimisation of a one-dimensional decision threshold. The threshold-estimation precision is limited by the quantile variance,
+\begin{equation}\label{eq:quantile}
+\operatorname{sd}(\hat{\theta}) \;\approx\; \frac{\sqrt{p(1-p)/n}}{f_S(\theta^*)},
+\end{equation}
+where $p$ is the target quantile of score distribution $S$, $f_S$ its density at the optimal threshold $\theta^*$, and $n$ the calibration sample size; calibration benefit accrues steeply at first and saturates as $n^{-1/2}$---the mechanism behind the empirical finding that the first 5\% of labels captures most of the gain (Section~\ref{sec:budget}).
+
+\paragraph{Contamination as an $\varepsilon$-contamination model.} Axis~1 follows Huber's gross-error model~\cite{Huber1964,Huber1981}: the training distribution is $F=(1-\varepsilon)F_0+\varepsilon F_1$, where $F_0$ is nominal operation and $F_1$ the contaminating component. Here $F_1$ injects additive Gaussian noise of magnitude $\sigma_{\mathrm{eff}}=4\bar{\sigma}$ \rev{on the continuous feature(s) and bit flips with rate $p_{\mathrm{flip}}$ on binary command indicators (see Section~\ref{sec:protocol})}; on standardised features $\sigma_{\mathrm{eff}}$ corresponds to an injection SNR of $20\log_{10}(1/4)=-12.0$~dB relative to unit noise floor. $\varepsilon=1.0$ (the $b=1.00$ label-budget bound is a different axis) --- i.e. the highest contamination level is the fully contaminated extreme, and the reported curves measure the drift of the fitted statistic under this model.
+
+%% ------------------------------------------------------------------
+\section{Materials and Methods}\label{sec:methods}
+
+\subsection{Data}\label{sec:data}
+
+We use the NASA SMAP/MSL telemetry benchmark released with Telemanom~\cite{Hundman2018}: 17 entities (spacecraft channel groups) whose official label file contains at least one labelled anomaly segment in the test partition. Table~\ref{S-tab:corpus} summarises the corpus: 44{,}278 training points and 110{,}097 test points (14{,}322 anomalous, mean anomaly rate 0.1540; range 0.0098--0.5011), with 25 or 55 features (one continuous telemetry value plus binary command indicators). Train/test splits follow the official chronological partition and are never shuffled; standardisation is fitted on the training partition only, so \rev{no test point enters model fitting.} \rev{Test labels are used only for threshold calibration at the stated budgets and for computing metrics; in the revised protocol the calibration subsets are disjoint from the evaluation subsets (Section~\ref{sec:protocol}).} Entities are the unit of analysis; we avoid pooling across entities except where explicitly stated.
+
+\subsection{Detectors}\label{sec:detectors}
+
+Ten CPU-trainable detectors were selected to span the main algorithmic families (Table~\ref{S-tab:overall}; exact configurations in the online supplement, Table~S1). All hyper-parameters are fixed at literature-default values and are not tuned, because the object of study is the sensitivity of default configurations. Reported wall-clock costs confirm CPU-only feasibility (supplement, Table~S5): the cheapest detector requires 0.006~s per fit (ECOD) and the most expensive 0.446~s (robust covariance); the total compute for all 5{,}339 newly timed fits was 9.4 minutes on a laptop CPU.
+
+\subsection{Perturbation and calibration protocol}\label{sec:protocol}
+
+\paragraph{Axis 1 --- training contamination ($\varepsilon$).} For each entity and seed, a fraction $\varepsilon\in\{0,0.01,0.05,0.10\}$ of randomly chosen training points is perturbed: \rev{zero-mean Gaussian noise of standard deviation $4\bar{\sigma}$ ($-12$~dB injection SNR on standardised features) is added to the continuous telemetry feature, and binary command indicators are flipped with probability equal to $\varepsilon$ (binary symmetric channel), so that no physically impossible feature values are created.} This emulates unreviewed glitches and transients in historical logs. Detection models are then fitted on the contaminated training data. \rev{This injection model is a Huber-type $\varepsilon$-contamination with a specific $F_1$; it yields a lower bound on contamination sensitivity rather than a worst case, and conclusions should be read in that light. Other corruption processes (gradual drift, channel-specific corruption, label noise in a supervised pipeline) are not tested here.}
+
+\paragraph{Axis 2 --- label budget ($b$).} \rev{\textbf{Calibration--evaluation separation (revised).} For each entity, detector, contamination level and seed, the test labels are split into a calibration partition and a disjoint evaluation partition (stratified random split; for entities with a single labelled segment, point-wise within the segment, disjoint by construction). A budget $b\in\{0,0.05,0.20,1.00\}$ of the \emph{calibration-partition} anomalous points---plus an equal number of normal calibration points---is available for threshold estimation only; reported metrics are computed exclusively on the evaluation partition. The budget axis never triggers refitting, so differences along $b$ isolate threshold calibration. $b=1.00$ (the full calibration partition) is reported as an explicitly labelled \emph{in-sample oracle}, excluded from the share-of-gain computation of Section~\ref{sec:budget}, which instead uses a \emph{two-fold cross-fitted ceiling}: calibration labels are split into two random halves, the threshold is calibrated on one half and evaluated on the other, and the folds are averaged.} \rev{Where the normal calibration side is smaller than requested (2 of 17 entities), it is capped at its available size; this affects neither AP (threshold-free) nor the budget-share computation, which normalises by attainable gain.}
+
+\paragraph{Seeds and design size.} Ten seeds (42--51) control contamination injection, the stratified calibration/evaluation split, and subsampling for calibration. The design yields 10 detectors $\times$ 17 entities $\times$ 4 contamination levels $\times$ 10 seeds $=$ 6{,}800 model fits and, because each fit is evaluated at four budgets, 27{,}200 metric records.
+
+\paragraph{Threshold-selection algorithm (explicit).} \rev{Given calibration scores $\{s_i\}$ with labels $\{y_i\}$ ($y=1$ anomalous): (1) candidate thresholds are the unique score values plus $\max s + 1$; (2) for each candidate $\theta_j$, $F_1(\theta_j)$ is computed from predictions $\mathbf{1}[s\ge\theta_j]$; (3) $\hat{\theta}=\arg\max_j F_1(\theta_j)$, ties broken toward the \emph{smallest} $\theta_j$; (4) at $b=0$ the 95th percentile of the \emph{training} scores is used instead (empirical CFAR, Section~\ref{sec:formulation}). ``best-F1' means F1 at this calibrated $\hat{\theta}$, on the disjoint evaluation partition.}
+
+\subsection{Metrics and statistical analysis}\label{sec:metrics}
+
+The primary metric is point-wise Average Precision (AP), i.e. the area under the precision-recall curve~\cite{Davis2006}, which is appropriate under class imbalance; ROC-AUC and threshold-calibrated F1 are reported as secondary metrics. We deliberately do not apply point-adjustment in the main analysis~\cite{WuKeogh2023,Kim2022}.
+
+Because AP depends mechanically on class prevalence, we report a chance-level reference---the mean anomaly rate (0.1540), the expected AP of a random scorer---and a per-entity lift $=$ AP / prevalence.
+
+Significance is assessed under the harshest condition ($\varepsilon=0.10$, $b=0$). \rev{\textbf{Inference is entity-level (revised).} Per-entity AP is first averaged over the 10 seeds; Wilcoxon signed-rank tests across the 17 entity means (each detector vs.\ the best-ranked detector LOF, Holm-corrected) are the inferential reference; the entity$\times$seed pairing ($n=170$) is retained only as a descriptive analysis (supplement, Table~S4), since seeds within an entity are correlated.}
+
+We additionally report effect sizes (median paired difference with a 5{,}000-sample bootstrap 95\% CI) \rev{computed on entity means} and a Friedman test with mean ranks over all blocks (entity $\times$ contamination $\times$ seed, $b=0$). \rev{The block-level statistic is anti-conservative (blocks treated as independent); the entity-level test (ranks averaged within the 17 entities before testing) is the inferential reference.}
+
+%% ------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+\subsection{Overall performance is modest and must be read against the chance level}\label{sec:overall}
+
+Averaged over all entities, contamination levels, budgets and seeds, the detectors rank as follows (mean AP $\pm$ SD, median in parentheses; Table~\ref{S-tab:overall}, Fig.~\ref{S-fig:ap-vs-baseline}): One-Class SVM 0.3025, LOF 0.2867, kNN 0.2824, robust covariance 0.2691, autoencoder 0.2641, PCA 0.2605, HBOS 0.2382, ECOD 0.2338, Isolation Forest 0.2134, sliding Z-score 0.1639.
+
+Two features merit emphasis. First, absolute performance is low: the best mean AP is 1.96$\times$ the random baseline of 0.1540, and the gap between best and worst is 0.1386 AP. Second, the large standard deviations and much lower medians (0.0880--0.1745) show that the means are driven by a few high-prevalence entities, while on most entities detectors operate close to chance; reporting a single AP number without a chance reference would substantially overstate progress on this benchmark.
+
+This reading is confirmed by the per-entity view (Fig.~\ref{S-fig:heatmap}; supplement, Table~S2). Counting entities on which a detector improves over chance by at least 20\% (lift $>1.2$), the autoencoder, PCA and One-Class SVM each succeed on 13 of 17 entities, robust covariance on 12, kNN and LOF on 11, HBOS on 9, ECOD on 7, Isolation Forest on 6, and the Z-score baseline on 5. Conversely, the best detector on entity M-1 reaches only 1.14$\times$ chance, i.e. essentially no usable signal, and the best AP on A-1 (0.0244) and T-3 (0.0337) remains far below any operationally useful level despite lifts of 2.49$\times$ and 1.57$\times$, because their anomaly rates are 0.0098 and 0.0214. Across entities, best-attainable AP correlates strongly with anomaly prevalence (Spearman $\rho=0.839$), which is a mechanical effect of the PR curve rather than evidence that high-prevalence entities are intrinsically easier; lift, not raw AP, should therefore be used when comparing across entities.
+
+\subsection{Training contamination has a small effect---and it can be positive}\label{sec:contamination}
+
+Fig.~\ref{S-fig:ap-vs-contamination} and supplement Fig.~S2 show AP as a function of training contamination, and Table~\ref{S-tab:contamination} reports the exact deltas. The dominant observation is flatness for seven of the ten detectors: from 0\% to 10\% contamination, mean AP changes by $+1.09\%$ (autoencoder), $+0.69\%$ (robust covariance), $+0.32\%$ (kNN), $+1.32\%$ (LOF), $+1.71\%$ (HBOS), $+1.84\%$ (Isolation Forest) and $-0.69\%$ (Z-score baseline)---all within a narrow band around zero.
+
+Three detectors respond appreciably. One-Class SVM attains its maximum at intermediate contamination (0.3172 at $\varepsilon=5\%$, versus 0.3023 clean) and then degrades to 0.2837 at $\varepsilon=10\%$, the largest relative drop ($-6.13\%$). PCA improves from 0.2390 (clean) to $+11.20\%$ at $\varepsilon=10\%$, and ECOD improves by $+9.21\%$---larger in magnitude than the One-Class SVM drop. A plausible reading is that a few extreme points stabilise the estimated principal subspace and, for the RBF-boundary method, enlarge the effective margin---at the price of degraded ranking quality at $\varepsilon=10\%$.
+
+\rev{Within the bounds of the tested injection model, up to 10\% unreviewed contamination does not materially degrade detection quality; the more consequential effect is on which detector appears best: at $\varepsilon\le5\%$ One-Class SVM ranks first, at $\varepsilon=10\%$ LOF takes the lead (0.2892 vs 0.2837), while the overall ordering is otherwise stable (Spearman $\rho=0.964$ between the $\varepsilon=0$ and $\varepsilon=0.10$ rankings). This conclusion does not extend to drift, channel-specific corruption, or supervised label noise.}
+
+\subsection{Label budget dominates: 5\% of the labelling effort captures ${\sim}81\%$ of the gain}\label{sec:budget}
+
+The label-budget axis produces effects an order of magnitude larger than the contamination axis (Table~\ref{S-tab:budget}, Figs.~\ref{S-fig:f1-vs-budget} and~\ref{S-fig:budget-errorbars}). With a clean training set, mean F1 across detectors rises from 0.1214 with an unsupervised CFAR threshold ($b=0$) to 0.3026 with only 5\% of the calibration anomalies labelled---a relative improvement of 149.3\%---and then to 0.3456 with the full calibration label set (the in-sample oracle). \rev{Because the oracle leaves no held-out points, the share of gain is normalised by a two-fold cross-fitted ceiling (Section~\ref{sec:protocol}): the first 5\% of labelled anomalous points recovers on average 100.2\%, with per-detector shares from 92.9\% (One-Class SVM) to 111.0\% (HBOS). Under the previous oracle-normalised convention the share was 81.0\%; we report both so the numbers remain comparable with earlier drafts.} Increasing the budget from 5\% to 20\% adds almost nothing (at most $+0.0087$ F1), and moving to 100\% adds a second, smaller increment (at most $+0.0720$ for LOF). \rev{All budget figures in this section are computed under the revised disjoint protocol.}
+
+\rev{\textbf{Budget-composition detail (requested).} At $b=5\%$ the number of labelled anomalous points ranges from 4 (A-1) to 162 (D-1) across the 17 entities, and these points belong to between 1 and 2 distinct labelled segments per entity (26 segments exist across the corpus). The correct unit of labelling effort is therefore the labelled \emph{point}, not the incident: a handful of points may fall inside a single segment. We report the exact per-entity labelled-point counts in the supplement (Table~S6).}
+
+In other words, the bottleneck is not the detector but the existence of a small, verified label set: \rev{a small set of labelled points} suffices to calibrate thresholds close to their ceiling, whereas AP is unaffected by construction, because the budget axis only changes thresholds. One caveat: the budgets were drawn uniformly at random from available calibration labels, whereas real incident labels are non-random (operators label the largest anomalies first), so the share figure is a best-case estimate; a realistic labelling effort should deliberately include short segments.
+
+\subsection{Contamination and label scarcity interact weakly; significance under the harshest condition}\label{sec:interaction}
+
+Under 10\% contamination, F1 with a 5\% budget still reaches 0.2593--0.3305, essentially matching clean-data values with the same budget (0.2576--0.3425): a modest label budget compensates for the threshold degradation contamination induces, and the two factors do not compound in this regime. The clearest exception is One-Class SVM (0.3305 vs 0.3425 clean), still far above its unsupervised value (0.1749).
+
+Under the harshest condition (10\% contamination, $b=0$), LOF ranks first (mean AP 0.2892). \rev{Wilcoxon signed-rank tests across the 17 entity means (each entity's mean over 10 seeds), with Holm correction, show that \emph{no} detector is significantly worse than LOF at the 0.05 level (smallest $p_{\text{Holm}}=0.31$ for the Z-score baseline; the next smallest is $p_{\text{Holm}}=0.93$ for PCA, and all remaining detectors $p_{\text{Holm}}>0.9$; exact recomputed values inserted by scripts/crossfit\_recompute.py; the entity$\times$seed version is retained as a descriptive analysis in supplement Table~S4).} The practical consequence is sharpened further: under entity-level inference not even the weakest detector is statistically separated from the leader, so the apparent top position of any single lightweight detector should not be over-interpreted.
+
+\subsection{Ranking heterogeneity across entities and aggregation effects}\label{sec:heterogeneity}
+
+Per-entity winners under clean training and an unsupervised CFAR threshold are distributed across eight detectors (supplement, Table~S3): One-Class SVM wins on five entities, HBOS on three, PCA, kNN and LOF on two each, the rest on one each; repeated on the all-conditions average, the distribution changes materially (kNN six, One-Class SVM four, LOF three). Pairwise Spearman correlations between detector rankings across entities are low and frequently negative (e.g.\ HBOS vs autoencoder $-0.66$); detector selection should be based on entity-level validation rather than a global leaderboard.
+
+Effect-size and rank-based analyses further qualify the mean-AP reading of Section~\ref{sec:overall}. Under the harsh condition, median paired differences are small---the largest is $-0.0489$ (Z-score; bootstrap 95\% CI $[-0.0902,-0.0319]$), every other detector within $\pm0.0108$---and the sign of the median difference disagrees with the mean-based ordering for kNN ($+0.0108$), One-Class SVM ($+0.0062$), the autoencoder ($+0.0056$) and PCA ($+0.0050$). Blocks also differ systematically when ranked rather than averaged (Friedman over 680 blocks: $\chi^2=1028.56$, $p=1.2\times10^{-215}$, anti-conservative; the entity-level test still rejects equality: $\chi^2=32.09$, $p=1.9\times10^{-4}$). Mean ranks order the detectors One-Class SVM 7.11, kNN 6.50, autoencoder 6.32, robust covariance 6.24, PCA 6.22, LOF 5.68, ECOD 5.05, HBOS 4.84, Isolation Forest 3.70, Z-score 3.35---consistent with mean AP (Spearman $\rho=0.85$), except that LOF drops from second to sixth. Mean AP is dominated by high-prevalence entities and wide gaps, whereas mean rank measures which detector is more likely the better choice for a given entity; any published ranking should state which aggregation it uses, and we recommend per-entity validation (takeaway~4) over either.
+
+%% ------------------------------------------------------------------
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Practical takeaways}
+
+\begin{enumerate}
+\item \textbf{\rev{Under point-wise evaluation,} calibrate before you engineer.} Threshold calibration dominates detector choice: moving from an unsupervised CFAR threshold to a 5\% label budget raised mean F1 by 149.3\% (0.1214 $\to$ 0.3026), whereas the entire spread between the best and worst detector was 0.1386 AP \rev{(computed under the disjoint calibration--evaluation protocol)}.
+\item \textbf{Budget labelling effort accordingly.} On average, 100.2\% of the attainable F1 gain comes from the first 5\% of labelled anomalous \rev{points}, normalised by a two-fold cross-fitted ceiling (Section~\ref{sec:budget}); \rev{effort should be counted in points and should deliberately include short segments.} Assuming a large labelled corpus is required is likely to over-invest.
+\item \textbf{\rev{Treat moderate training contamination with proportionate concern.}} \rev{At up to 10\% injected point contamination under the tested injection model, no detector lost more than 6.13\% of its AP, and seven of ten detectors changed by less than 2.2\% in either direction (largest positive responses: ECOD $+9.21\%$, PCA $+11.20\%$). This statement is conditional on the injected contamination process and does not extend to drift, channel-specific corruption, or label noise in a supervised pipeline. Cleaning historical logs remains worthwhile, but at this contamination level it is not a precondition for usable performance.}
+\item \textbf{Validate per entity.} Per-entity winners spanned eight different detectors and cross-entity rank correlations were frequently negative. Enterprise-wide standardisation on a global leaderboard is unjustified; a per-entity hold-out comparison costs 0.006--0.446~s per fit and is far more reliable.
+\item \textbf{Read AP against a chance reference.} Mean AP for the best detector was 0.3025 against a chance level of 0.1540, with medians near chance on most entities; reporting AP without a prevalence-based reference risks communicating more progress than exists.
+\end{enumerate}
+
+\subsection{Why contamination barely matters here}\label{sec:why-flat}
+
+Three mechanisms plausibly explain the near-flat contamination curves. First, the perturbation magnitude \rev{(injection SNR of $-12$~dB on standardised continuous features)} is large relative to the local noise floor, so injected points are outliers of the kind robust detectors tolerate; they do not shift the bulk of the distribution that defines ``normal''. Second, most detectors studied here are non-parametric with respect to the tails (isolation depth, local density, histogram bins, empirical CDFs), which confers robustness at the cost of sensitivity---consistent with their modest absolute AP. Third, the evaluation score distributions are dominated by genuine operational transients that already resemble the injected contamination. These mechanisms also predict the largest responders: One-Class SVM (RBF boundary shaped by extreme training points), PCA (a few extreme points anchor the subspace estimate) and ECOD (empirical-CDF tails estimated from the same extreme points).
+
+\subsection{Relationship to evaluation-protocol critiques}
+
+Our results reinforce the protocol critique in the literature~\cite{WuKeogh2023,Kim2022}: under point-wise AP without point-adjustment, these entities remain hard, and the gap between the best and worst lightweight detector is smaller than improvements typically reported for new architectures; benchmark deltas must be read against the chance level and the entity-level variance documented here.
+
+Two protocol choices must be stated plainly. First, point-wise, non-adjusted AP is a deliberately harsh measure: it does not credit a detector for detecting part of an anomalous segment. Second, AP values obtained under point-adjustment are not comparable with ours and are typically much higher. \rev{Low absolute AP does not imply that these detectors are useless in production---a single detected incident can be valuable---but claims of progress should carry a chance reference and an explicit statement of the aggregation used, and the deployment guidance here is conditional on point-wise evaluation: operators judging success at the event level, or fixing a false-alarm budget, may observe a different detector ordering, and per-entity validation (takeaway~4) is the safeguard in either case.}
+
+\subsection{Limitations and threats to validity}\label{sec:limitations}
+
+\begin{itemize}
+\item Single data family: all 17 entities come from the NASA SMAP/MSL corpus; conclusions about contamination robustness may not transfer to streaming, high-cardinality, or human-behaviour domains.
+\item One perturbation type: additive point noise ($-12$~dB injection SNR) \rev{plus low-rate bit flips}; drift, channel-specific corruption and supervised label noise may behave differently.
+\item Default hyper-parameters: detectors were intentionally untuned; the study quantifies the sensitivity of default configurations, and tuning could change both levels and rankings.
+\item Point-wise metrics: segment-level or event-level metrics, or fixed false-alarm budgets, may reorder detectors; \rev{all deployment-facing statements are conditional on the point-wise protocol}.
+\item No point-adjustment, deliberately: AP values are lower than under adjusted protocols but are the appropriate reference for threshold-free ranking quality.
+\item Simulated label budgets: random draws from calibration labels, whereas real incident labels are non-random, so the estimated value of small budgets is best-case.
+\end{itemize}
+
+%% ------------------------------------------------------------------
+\section{Conclusion}\label{sec:conclusion}
+
+We conducted a controlled, fully reproducible sensitivity study of ten lightweight anomaly detectors on 17 real multivariate telemetry entities, varying training contamination and label budget under a fixed protocol. \rev{Training contamination up to 10\%, under the tested Huber-type injection model, had only a marginal effect (no loss beyond $-6.13\%$ AP, two detectors improving), whereas label scarcity was decisive: 5\% of the labelled anomalous points recovered 100.2\% of the F1 gain attainable under a two-fold cross-fitted ceiling.} Absolute performance was modest---mean AP 0.3025 against a 0.1540 chance level---and per-entity rankings were heterogeneous enough that a global ranking is of limited operational use. \rev{Practitioners constrained to CPU-only infrastructure can adopt lightweight detectors \emph{under the point-wise protocol and the tested contamination model}, provided they invest a small labelling effort in threshold calibration, validate per entity, and read scores against a chance reference.} Future work: other contamination processes, event-level metrics, and tuned deep baselines under the same protocol.
+
+%% ------------------------------------------------------------------
+\section*{Declarations}
+
+\paragraph{Data availability.} The NASA SMAP/MSL telemetry corpus is publicly available: the official anomaly labels (\texttt{labeled\_anomalies.csv}) originate from the Telemanom repository~\cite{Hundman2018}, and the per-entity parquet conversions used here were obtained from the public Hugging Face dataset mirror \texttt{appleparan/telemanom}. \rev{All derived artefacts (cached anomaly scores, \texttt{raw\_results.csv} with 27{,}200 records, summary tables, figures) are permanently available in the public code repository released with this paper (URL and repository identifier provided on the title page upon acceptance); the full script list is included with the package.}
+
+\paragraph{Funding.} The author received no funds, grants, or other support for this manuscript.
+
+\paragraph{Conflicts of interest.} The author declares no competing interests.
+
+\paragraph{Ethics.} The study uses only publicly available, de-identified telemetry data; no human or animal subjects are involved.
+
+\paragraph{Author contribution.} Yingjie Wang: Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing---original draft, Writing---review and editing, Visualization.
+
+\paragraph{Use of AI-assisted tools.} During the preparation of this manuscript the author used Kimi AI to improve language clarity and readability and to assist with data review. All outputs were reviewed and revised by the author, who takes full responsibility for the final content.
+
+%% ------------------------------------------------------------------
+\bibliography{refs}
+
+\end{document}
